@@ -8,8 +8,9 @@ Video and walkthrough (Turkish): [Claude Code limit ve token takibi on SkillHane
 
 - **Under the prompt.** `◉ $0.16 | Token Usage 142k / 30k | now $0.02` at the right of the line under the prompt, the figures in green, live, mid-turn too; once the turn ends `now` becomes `last`. A narrow terminal (under 120 columns) shows the session alone. The cost is the same figure `/cost` shows, subagents included.
 - **Tokens.** Every model request's input, cache writes, cache reads and output, summed, subagents included.
+- **Cache.** `Cache 87%` beside the tokens on a wide terminal: how much of the session's input was read from the prompt cache instead of sent fresh. On API billing `/spend` adds roughly what those reads saved, priced per model (subagents on a cheaper model included); a model the price table doesn't know counts toward the share but not the saving.
 - **Budget.** A one-time warning when the session crosses it.
-- **`/spend`.** Tokens, turns, average per turn, your priciest turn, and how much of the budget is used.
+- **`/spend`.** Tokens, turns, average per turn, your priciest turn, the cache hit rate and what it saved, and how much of the budget is used.
 - **VS Code.** The extension doesn't draw that line, so there the meter opens as a **Cost** pane. Run `/spend` to bring it back if you close it.
 
 On a Pro or Max plan the dollars aren't what you're billed, so when Claude Code reports rate limits the meter shows how much of each is used instead: `◉ 5h ━─── 15%  wk ━─── 7%  Resets in 3h 55m | Token Usage 104k / 70k`: a thin gauge for the 5-hour and weekly windows, and the time until the sooner one resets. It reads what Claude Code already receives, so it costs nothing extra. Without rate limits (API billing) it shows cost as before. Tokens count from when the mod loaded into the session, so a resumed session's earlier tokens aren't in the total.
@@ -65,4 +66,4 @@ claude plugin test ./cost-info
 claude --plugin-dir ./cost-info   # reloads as you save
 ```
 
-A mod runs inside Claude Code with the same access Claude Code has. Read the source before you install it: it's three files, [`cost-info/hooks/register.tsx`](cost-info/hooks/register.tsx), [`cost-info/hooks/minimax.ts`](cost-info/hooks/minimax.ts) and [`cost-info/hooks/glm.ts`](cost-info/hooks/glm.ts).
+A mod runs inside Claude Code with the same access Claude Code has. Read the source before you install it: it's four files, [`cost-info/hooks/register.tsx`](cost-info/hooks/register.tsx), [`cost-info/hooks/cache.ts`](cost-info/hooks/cache.ts), [`cost-info/hooks/minimax.ts`](cost-info/hooks/minimax.ts) and [`cost-info/hooks/glm.ts`](cost-info/hooks/glm.ts).

@@ -9,6 +9,7 @@
 import { atom, read, update } from 'claude-code'
 import type { BoxProps, ElementConstructor, EngineInterface, ModelUsage, Register, TextProps, Timer } from 'claude-code'
 
+import { addTo, hitRate, NO_CACHE } from './cache'
 import { glmOrigin, limitsOf as glmLimitsOf, PATH as GLM_PATH, planOf as glmPlanOf } from './glm'
 import { limitsOf as minimaxLimitsOf, minimaxOrigin, PATH as MINIMAX_PATH } from './minimax'
 import type { Limit, Totals } from '../types'
@@ -28,6 +29,7 @@ const EMPTY: Totals = {
   limits: [],
   provider: [],
   plan: null,
+  cache: NO_CACHE,
 }
 // Held by the host, so the totals survive a hot reload of this file.
 const meter = atom({ plugin: 'cost-info', key: 'meter' } as const, EMPTY)
@@ -141,6 +143,16 @@ const planLimits = (m: Totals): Limit[] => (m.limits.length > 0 ? m.limits : m.p
 const planOf = (m: Totals): string | null =>
   m.limits.length > 0 ? "Claude's plan" : m.provider.length > 0 ? m.plan : null
 
+// A meter stored before 0.10.0 has no cache counts yet.
+const cacheIn = (m: Totals) => m.cache ?? NO_CACHE
+
+// The share of the input read from the prompt cache, once there is some, as `Cache 87%`.
+const cacheOf = (m: Totals): string | null => {
+  const rate = hitRate(cacheIn(m))
+
+  return rate === null || cacheIn(m).read === 0 ? null : `Cache ${rate}%`
+}
+
 // Tokens used: the session's total, then the running or last turn's, as `Token Usage 104k / 70k`.
 const usageOf = (m: Totals, withLast: boolean): string =>
   `Token Usage ${count(m.tokens)}${withLast && m.turnTokens > 0 ? ` / ${count(m.turnTokens)}` : ''}`
@@ -151,6 +163,7 @@ const sessionOf = (m: Totals, budget = 0, withLast = false): Piece[] => [
   { text: '◉ ' },
   ...(planLimits(m).length > 0 ? limitsPieces(planLimits(m)) : [{ text: money(m.total), isFigure: true }]),
   ...(m.tokens > 0 ? [{ text: ' | ' }, { text: usageOf(m, withLast), isFigure: true }] : []),
+  ...(withLast && cacheOf(m) !== null ? [{ text: ' | ' }, { text: cacheOf(m)!, isFigure: true }] : []),
   ...(budget > 0 && planLimits(m).length === 0 ? [{ text: ` of ${money(budget)} budget` }] : []),
 ]
 
@@ -259,6 +272,7 @@ export const register: Register = (on, options) => {
       await update($, meter, m => ({
         ...m,
         tokens: m.tokens + n,
+        cache: addTo(cacheIn(m), result.usage!, e.model),
         turnTokens: m.isWorking ? m.turnTokens + n : m.turnTokens,
       }))
     }
@@ -309,14 +323,7 @@ export const register: Register = (on, options) => {
       await $.ui.open({ id: PANE, title: TITLE }) // asked for, so it is placed at any width
     }
 
-    const text = report(m, budget)
-    if (planLimits(m).length > 0) {
-      return { text }
-    }
-    // No limits parsed: show what the host reports, unparsed, to find out why.
-    const u = await $.session.usage()
-
-    return { text: `${text}\n\n(no plan limits) usage keys: ${Object.keys(u).join(', ')}\nrateLimits: ${JSON.stringify(u.rateLimits)}` }
+    return { text: report(m, budget) }
   })
 
   // Under the prompt, left of the engine's own mode labels, which stay as the engine drew them.
@@ -389,6 +396,21 @@ const spend = async (
   return m
 }
 
+// The prompt cache in /spend: its hit rate, and on API billing what the reads saved.
+const cacheLines = (m: Totals, withSaved: boolean, width: number): string[] => {
+  const c = cacheIn(m)
+  const rate = hitRate(c)
+  if (rate === null || c.read === 0) {
+    return []
+  }
+  const lines = [`${'Cache'.padEnd(width)}${rate}% of input read from cache (${tok(c.read)})`]
+  if (withSaved && c.saved > 0) {
+    lines.push(`${'Cache saved'.padEnd(width)}~${money(c.saved)}${c.isPartial ? ' (known models only)' : ''}`)
+  }
+
+  return lines
+}
+
 const report = (m: Totals, budget: number): string => {
   const limits = planLimits(m)
   if (m.total === 0 && limits.length === 0) {
@@ -400,6 +422,7 @@ const report = (m: Totals, budget: number): string => {
       ...limits.map(l => `  ${l.label.padEnd(10)} ${l.percent}% used${left(l.resetsAt) === '' ? '' : ` (resets in ${left(l.resetsAt)})`}`),
       ...(m.tokens > 0 ? [`  Tokens     ${tok(m.tokens)} this session`] : []),
       ...(m.turns > 0 ? [`  Turns      ${m.turns}`] : []),
+      ...cacheLines(m, false, 11).map(l => `  ${l}`),
     ].join('\n')
   }
   const lines = [`This session: ${money(m.total)}`]
@@ -411,6 +434,7 @@ const report = (m: Totals, budget: number): string => {
     lines.push(`  Per turn      ${money(m.turnsCost / m.turns)} on average`)
     lines.push(`  Priciest turn ${money(m.priciest)}`)
   }
+  lines.push(...cacheLines(m, true, 14).map(l => `  ${l}`))
   if (budget > 0) {
     lines.push(`  Budget        ${money(budget)} (${Math.round((m.total / budget) * 100)}% used)`)
   }

@@ -223,26 +223,30 @@ describe('cost-info', () => {
 
     await $.turn.start({ text: 'hi', turnId: 't1' })
     await step($, { turnId: 't1', index: 0 })
-    expect(await shown(ui, 'meter')).toBe('◉ $0.0000 | Token Usage 10k / 10k | now $0.0000')
+    expect(await shown(ui, 'meter')).toBe('◉ $0.0000 | Token Usage 10k / 10k | Cache 89% | now $0.0000')
 
     usd = 0.05
     await $.session.measure(measure(usd))
-    expect(await shown(ui, 'meter')).toBe('◉ $0.05 | Token Usage 10k / 10k | now $0.05')
+    expect(await shown(ui, 'meter')).toBe('◉ $0.05 | Token Usage 10k / 10k | Cache 89% | now $0.05')
 
     await step($, { turnId: 't1', index: 0, agentId: 'helper' }) // a subagent's request counts too
     await step($, { turnId: 't1', index: 1 }) // a request with no response adds nothing
-    expect(await shown(ui, 'meter')).toBe('◉ $0.05 | Token Usage 12k / 12k | now $0.05')
+    expect(await shown(ui, 'meter')).toBe('◉ $0.05 | Token Usage 12k / 12k | Cache 76% | now $0.05')
     expect((await ui.find({ type: 'Text', text: 'Token Usage 12k / 12k' }))?.props.color).toBe('green')
 
     usd = 0.08
     await $.turn.complete({ reason: 'answer', answer: 'ok', durationMs: 1, turnId: 't1' } as any)
-    expect(await shown(ui, 'meter')).toBe('◉ $0.08 | Token Usage 12k / 12k | last $0.08')
+    expect(await shown(ui, 'meter')).toBe('◉ $0.08 | Token Usage 12k / 12k | Cache 76% | last $0.08')
 
     await $.turn.start({ text: 'more', turnId: 't2' })
-    expect(await shown(ui, 'meter')).toBe('◉ $0.08 | Token Usage 12k | now $0.0000')
+    expect(await shown(ui, 'meter')).toBe('◉ $0.08 | Token Usage 12k | Cache 76% | now $0.0000')
 
     const run = await $.command.run({ command: 'spend', args: '' } as any)
     expect(run.text).toContain('Tokens        12k tok')
+    // 8k read on Opus 5.5 at $4 fresh against $0.20 read: 8000 × 3.8 / 1M
+    expect(run.text).toContain('Cache         76% of input read from cache (8.0k tok)')
+    expect(run.text).toContain('Cache saved   ~$0.03')
+    expect(run.text).not.toContain('usage keys')
     await ui.unmount()
   })
   test('on a plan with rate limits the footer shows the used share instead of dollars', async ($, on) => {
