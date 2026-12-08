@@ -1,6 +1,6 @@
 {
   "name": "cost-info",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "What this session has cost so far, and the tokens it took, live.",
   "author": {
     "name": "falconsw"
@@ -15,6 +15,12 @@
       "title": "Budget (USD)",
       "description": "Turns the meter yellow at half and red past it, with a one-time warning. 0 for no budget.",
       "default": 5
+    },
+    "resetNotice": {
+      "type": "boolean",
+      "title": "Reset notice",
+      "description": "A notification when a 5-hour or weekly limit you were using resets.",
+      "default": true
     }
   }
 }

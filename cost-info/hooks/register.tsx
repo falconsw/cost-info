@@ -30,6 +30,7 @@ const EMPTY: Totals = {
   provider: [],
   plan: null,
   cache: NO_CACHE,
+  told: [],
 }
 // Held by the host, so the totals survive a hot reload of this file.
 const meter = atom({ plugin: 'cost-info', key: 'meter' } as const, EMPTY)
@@ -116,7 +117,7 @@ const RING = ['○', '◔', '◑', '◕', '●']
 const gauge = (percent: number): Piece[] => {
   const quarter = percent <= 0 ? 0 : percent >= 88 ? 4 : percent >= 63 ? 3 : percent >= 38 ? 2 : 1
 
-  return [{ text: RING[quarter], color: percent >= 90 ? 'red' : percent >= 70 ? 'yellow' : 'green' }]
+  return [{ text: RING[quarter] ?? '○', color: percent >= 90 ? 'red' : percent >= 70 ? 'yellow' : 'green' }]
 }
 
 // The plan's windows as gauges, and when the soonest one resets.
@@ -227,8 +228,32 @@ const refresh = async ($: EngineInterface): Promise<void> => {
   await update($, meter, m => ({ ...m, provider: limits!, plan }))
 }
 
+// The window names a reset notice spells out.
+const SPOKEN: Record<string, string> = { '5h': '5-hour', wk: 'weekly', 'wk Opus': 'weekly Opus', 'wk Sonnet': 'weekly Sonnet' }
+
+// Sends a native notification for each window that was in use and has now reset, once per reset.
+const tellResets = async ($: EngineInterface): Promise<void> => {
+  const now = await $.clock.now()
+  const m = await read($, meter)
+  const due = planLimits(m).filter(
+    l => l.percent > 0 && l.resetsAt !== null && l.resetsAt <= now && !(m.told ?? []).includes(`${l.label}@${l.resetsAt}`),
+  )
+  if (due.length === 0) {
+    return
+  }
+  await update($, meter, v => ({ ...v, told: [...(v.told ?? []), ...due.map(l => `${l.label}@${l.resetsAt}`)].slice(-20) }))
+  for (const l of due) {
+    try {
+      await $.ui.notify(`Your ${SPOKEN[l.label] ?? l.label} limit has reset.`, { title: 'Cost Info', key: `reset-${l.label}` })
+    } catch {
+      // a Notification hook refused it, or the channel failed: nothing more to do
+    }
+  }
+}
+
 export const register: Register = (on, options) => {
   const budget = typeof options.budget === 'number' ? options.budget : 0
+  const isTelling = options.resetNotice !== false
   // The plan's own windows, read from MiniMax or Z.ai when the session talks to one of them.
   let poll: Timer | undefined
 
@@ -240,7 +265,7 @@ export const register: Register = (on, options) => {
     await refresh($)
     poll?.cancel()
     poll = $.clock.every(POLL_MS, () => {
-      void refresh($)
+      void refresh($).then(() => (isTelling ? tellResets($) : undefined))
     })
 
     return result

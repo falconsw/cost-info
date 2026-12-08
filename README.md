@@ -10,6 +10,7 @@ Video and walkthrough (Turkish): [Claude Code limit ve token takibi on SkillHane
 - **Tokens.** Every model request's input, cache writes, cache reads and output, summed, subagents included.
 - **Cache.** `cache 87%` beside the tokens on a wide terminal: how much of the session's input was read from the prompt cache instead of sent fresh. On API billing `/spend` adds roughly what those reads saved, priced per model (subagents on a cheaper model included); a model the price table doesn't know counts toward the share but not the saving.
 - **Budget.** A one-time warning when the session crosses it.
+- **Reset notice.** A native notification when a 5-hour or weekly window you were using resets (`Your 5-hour limit has reset.`), through the notification channel Claude Code already uses. It's checked every minute while Claude Code is open; a session that's closed can't tell you. Turn it off with `resetNotice=false`.
 - **`/spend`.** Tokens, turns, average per turn, your priciest turn, the cache hit rate and what it saved, and how much of the budget is used.
 - **VS Code.** The extension doesn't draw that line, so there the meter opens as a **Cost** pane. Run `/spend` to bring it back if you close it.
 
@@ -54,6 +55,12 @@ Or set it while installing:
 
 ```
 claude plugin install cost-info@falconsw-mods --config budget=10
+```
+
+To turn off the reset notice:
+
+```
+echo '{"resetNotice": "false"}' | claude plugin configure cost-info@falconsw-mods --values-stdin
 ```
 
 `claude plugin configure cost-info@falconsw-mods` shows whether it's set.
