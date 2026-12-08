@@ -28,6 +28,8 @@ export type Totals = {
   // The windows of a plan read from its provider (MiniMax, Z.ai), and the plan's name.
   provider: Limit[]
   plan: string | null
+  // The windows a reset notice went out for, as `label@resetsAt`, so each reset is told once.
+  told: string[]
   // The session's input by where it came from (fresh, cache write, cache read), and what the reads saved.
   cache: Cache
 }
