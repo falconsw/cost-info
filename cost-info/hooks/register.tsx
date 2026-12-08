@@ -106,17 +106,17 @@ const left = (resetsAt: number | null, now = Date.now()): string => {
 const tokensOf = (u: ModelUsage): number =>
   u.input_tokens + u.output_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens
 
-const BAR = 4
+// The separator between the meter's parts.
+const SEP = ' · '
 
-// A thin gauge: the used share filled (at least a dot once anything is used), the rest a track.
-// It turns yellow from 70% and red from 90%.
+// A round gauge: a circle filled by quarters with the used share (at least a quarter once anything
+// is used), green, yellow from 70% and red from 90%.
+const RING = ['○', '◔', '◑', '◕', '●']
+
 const gauge = (percent: number): Piece[] => {
-  const filled = percent <= 0 ? 0 : Math.min(BAR, Math.max(1, Math.round((percent / 100) * BAR)))
+  const quarter = percent <= 0 ? 0 : percent >= 88 ? 4 : percent >= 63 ? 3 : percent >= 38 ? 2 : 1
 
-  return [
-    { text: '━'.repeat(filled), color: percent >= 90 ? 'red' : percent >= 70 ? 'yellow' : 'green' },
-    { text: '─'.repeat(BAR - filled), color: 'gray' },
-  ]
+  return [{ text: RING[quarter], color: percent >= 90 ? 'red' : percent >= 70 ? 'yellow' : 'green' }]
 }
 
 // The plan's windows as gauges, and when the soonest one resets.
@@ -126,12 +126,12 @@ const limitsPieces = (limits: Limit[]): Piece[] => {
 
   return [
     ...limits.flatMap((l, i): Piece[] => [
-      { text: i > 0 ? '  ' : '' },
+      { text: i > 0 ? SEP : '' },
       { text: `${l.label} `, color: 'gray' },
       ...gauge(l.percent),
       { text: ` ${l.percent}%`, isFigure: false },
     ]),
-    ...(reset === '' ? [] : [{ text: `  Resets in ${reset}`, color: 'gray' }]),
+    ...(reset === '' ? [] : [{ text: SEP }, { text: `↻ ${reset}`, color: 'gray' }]),
   ]
 }
 
@@ -150,20 +150,20 @@ const cacheIn = (m: Totals) => m.cache ?? NO_CACHE
 const cacheOf = (m: Totals): string | null => {
   const rate = hitRate(cacheIn(m))
 
-  return rate === null || cacheIn(m).read === 0 ? null : `Cache ${rate}%`
+  return rate === null || cacheIn(m).read === 0 ? null : `cache ${rate}%`
 }
 
-// Tokens used: the session's total, then the running or last turn's, as `Token Usage 104k / 70k`.
+// Tokens used: the session's total, then the running or last turn's, as `104k/70k tok`.
 const usageOf = (m: Totals, withLast: boolean): string =>
-  `Token Usage ${count(m.tokens)}${withLast && m.turnTokens > 0 ? ` / ${count(m.turnTokens)}` : ''}`
+  `${count(m.tokens)}${withLast && m.turnTokens > 0 ? `/${count(m.turnTokens)}` : ''} tok`
 
 // The session's cost and tokens behind its mark, and the budget where one is shown.
 // On a plan with rate limits the dollars mean nothing, so the limits' used share stands in for them.
 const sessionOf = (m: Totals, budget = 0, withLast = false): Piece[] => [
   { text: '◉ ' },
   ...(planLimits(m).length > 0 ? limitsPieces(planLimits(m)) : [{ text: money(m.total), isFigure: true }]),
-  ...(m.tokens > 0 ? [{ text: ' | ' }, { text: usageOf(m, withLast), isFigure: true }] : []),
-  ...(withLast && cacheOf(m) !== null ? [{ text: ' | ' }, { text: cacheOf(m)!, isFigure: true }] : []),
+  ...(m.tokens > 0 ? [{ text: SEP }, { text: usageOf(m, withLast), isFigure: true }] : []),
+  ...(withLast && cacheOf(m) !== null ? [{ text: SEP }, { text: cacheOf(m)!, isFigure: true }] : []),
   ...(budget > 0 && planLimits(m).length === 0 ? [{ text: ` of ${money(budget)} budget` }] : []),
 ]
 
@@ -335,7 +335,7 @@ export const register: Register = (on, options) => {
     }
     const isWide = (e.viewport?.columns ?? WIDE) >= WIDE
     const turn = isWide ? turnOf(m) : null
-    const pieces = turn === null ? sessionOf(m, 0, isWide) : [...sessionOf(m, 0, true), { text: ' | ' }, ...turn]
+    const pieces = turn === null ? sessionOf(m, 0, isWide) : [...sessionOf(m, 0, true), { text: SEP }, ...turn]
     const kit = $.ui.resolve(e)
 
     return (
